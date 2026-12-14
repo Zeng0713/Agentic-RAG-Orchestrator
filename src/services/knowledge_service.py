@@ -19,7 +19,7 @@ from src.document_loader import load_documents, parse_document_text
 from src.embeddings import create_embeddings
 from src.rag_chain import create_llm
 from src.rag_chain import generate_answer, get_citations
-from src.retriever import retrieve_documents
+from src.retriever import BM25Index, retrieve_documents
 from src.upload_validation import validate_upload
 from src.vector_store import create_vector_store, sync_documents
 
@@ -64,6 +64,7 @@ class KnowledgeService:
         if not self.manifest_path.exists():
             self._write_manifest({})
         self._load_uploaded_documents()
+        self._bm25_index = BM25Index(self.documents)
 
     def _read_manifest(self):
         if not self.manifest_path.exists():
@@ -242,6 +243,7 @@ class KnowledgeService:
                 doc for doc in self.documents
                 if doc.metadata.get("document_id") != doc_id
             ] + docs
+            self._bm25_index = BM25Index(self.documents)
             logger.info("知识文档已入库：%s（%d 个片段）", safe_name, len(docs))
             return {
                 "document_id": doc_id,
@@ -382,5 +384,17 @@ class KnowledgeRetriever:
         else:
             search_store = store
         with service._knowledge_lock.read():
-            return retrieve_documents(question, list(service.documents), search_store,
-                                      k=k, max_results=max_results)
+            documents = list(service.documents)
+            bm25_index = (
+                service._bm25_index
+                if service._bm25_index.documents == documents
+                else BM25Index(documents)
+            )
+            return retrieve_documents(
+                question,
+                documents,
+                search_store,
+                k=k,
+                max_results=max_results,
+                bm25_index=bm25_index,
+            )

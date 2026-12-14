@@ -34,7 +34,7 @@
 | 能力 | 实现 |
 |---|---|
 | 双模式问答 | 经典 RAG 直接检索并生成；Agentic RAG 自主选择工具、读取结果并迭代 |
-| 混合检索 | 标题关键词优先结合向量相似度；SiliconFlow BGE-M3 向量化，本地 Chroma 持久化 |
+| 混合检索 | BM25 全文关键词检索 + 标题匹配 + 向量相似度（RRF 倒数排名融合）；SiliconFlow BGE-M3 向量化，本地 Chroma 持久化 |
 | 工具编排 | DeepSeek Tool Calling，Tool Schema → Registry → 参数校验 / Executor → Agent Loop；单题最多六轮工具决策 |
 | 多轮对话 | Web 和 Agent CLI 保留最近六轮完整问答；Web 普通 RAG 结合历史改写追问、检索后生成 |
 | 文档管理 | Markdown / UTF-8 TXT 上传、解析、切分、入库、列表和原文预览；文档列表只读，无删除功能 |
@@ -236,7 +236,7 @@ python -m pytest -o addopts= -m integration
 | `retrieval_quality_guide.md` | 检索排查、Chunk、Top K、查询改写、评估与引用核对 |
 | `project_operations_guide.md` | 本地运行、上传更新、持久化、状态码及故障处理 |
 
-文档包含 BM25、RRF、Reranker 等扩展概念的介绍，不代表代码已实现这些算法。
+文档包含 Reranker 等扩展概念的介绍，不代表代码已接入重排序模型；BM25 全文检索与 RRF 排名融合已在 `src/retriever.py` 中实现。
 
 ## 使用与部署边界
 

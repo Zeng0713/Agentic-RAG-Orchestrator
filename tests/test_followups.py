@@ -53,7 +53,8 @@ def test_expanded_library_exposes_direct_answers_without_claiming_missing_featur
             return []
 
     for question, filename, expected in [
-        ("RRF 排名融合是什么？", "retrieval_quality_guide.md", "没有实现 RRF"),
+        ("RRF 排名融合是什么？", "retrieval_quality_guide.md", "RRF 合并 BM25、向量检索与标题匹配结果"),
+        ("Reranker 重排序是什么？", "retrieval_quality_guide.md", "没有接入 Reranker"),
         ("测试覆盖率高是否意味着回答准确率高？", "retrieval_quality_guide.md", "不是"),
         ("当前项目可以直接多机器部署吗？", "project_operations_guide.md", "本地知识库单点"),
         ("已经显示答案但提示历史未确认保存怎么办？", "project_operations_guide.md", "unconfirmed"),

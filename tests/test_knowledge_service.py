@@ -195,3 +195,26 @@ def test_upload_precomputes_vectors_and_chroma_retrieval_uses_them(tmp_path):
     assert embeddings.writes == 1, "Publishing precomputed vectors must not call embedding twice"
     result = service._retriever.retrieve("RAG")
     assert result[0].page_content == "## RAG\nretrieval content"
+
+
+def test_upload_refreshes_bm25_index_for_hybrid_retrieval(tmp_path):
+    class StaticEmbeddings:
+        def embed_documents(self, texts):
+            return [[1.0, 0.0, 0.0] for _ in texts]
+
+        def embed_query(self, _text):
+            return [1.0, 0.0, 0.0]
+
+    store = create_vector_store(StaticEmbeddings(), db_path=tmp_path / "bm25-db")
+    service = make_service(tmp_path, vector_store=store)
+    service.upload_document("ops.md", b"## Guide\n\nLegacy code OLD-9901", 1024)
+    service.upload_document("other.md", b"## Other\n\nUnrelated text", 1024)
+
+    first_hits = service._retriever.retrieve("OLD-9901", max_results=1)
+    assert "OLD-9901" in first_hits[0].page_content
+
+    service.upload_document("ops.md", b"## Guide\n\nUpdated code NEW-7788", 1024)
+    updated_hits = service._retriever.retrieve("NEW-7788", max_results=1)
+    assert "NEW-7788" in updated_hits[0].page_content
+    assert service._bm25_index.search("OLD-9901", k=4) == []
+
