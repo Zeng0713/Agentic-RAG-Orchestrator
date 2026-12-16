@@ -77,6 +77,7 @@ def stream_chat(session_id, question, mode, metadata, on_tool_event=None):
                     on_tool_event(event)
             elif event.get("type") == "done":
                 completed = True
+                metadata["answer"] = event.get("answer")
                 metadata["history_status"] = event.get("history_status", "saved")
                 metadata["warning"] = event.get("warning")
                 metadata["sources"] = event.get("sources", [])
@@ -323,7 +324,7 @@ with conversation_pane:
           </div>
           <aside class="retrieval-route" aria-label="系统问答路径示意">
             <div class="route-heading">一条答案的来路<span>工作原理</span></div>
-            <div class="route-step"><span class="route-number">01</span><div><strong>找到相关资料</strong><p>标题匹配 + 语义检索</p></div><span class="route-symbol">⌕</span></div>
+            <div class="route-step"><span class="route-number">01</span><div><strong>找到相关资料</strong><p>BM25 + 语义混合检索</p></div><span class="route-symbol">⌕</span></div>
             <div class="route-step"><span class="route-number">02</span><div><strong>整理知识依据</strong><p>片段去重 · 上下文组织</p></div><span class="route-symbol">▤</span></div>
             <div class="route-step"><span class="route-number">03</span><div><strong>形成可核对的回答</strong><p>DeepSeek 生成 · 展示来源</p></div><span class="route-symbol">↗</span></div>
             <div class="route-footnote">答案下方可查看引用片段与工具过程</div>
@@ -471,7 +472,7 @@ if busy and "pending_request" in st.session_state:
                 st.caption(f"回答模式：{mode_label}")
                 st.session_state.messages.append({
                     "role": "assistant",
-                    "content": answer,
+                    "content": metadata.get("answer") or answer,
                     "sources": metadata["sources"],
                     "retrieved_chunks": metadata["retrieved_chunks"],
                     "tool_events": metadata["tool_events"],

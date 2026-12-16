@@ -15,13 +15,19 @@ TOPICS = [
     ("如何验证文档上传已经入库？", "rag_build_intro.md", ("上传", "入库", "文档", "流程")),
     ("文档切分过大或过小会有什么影响？", "rag_build_intro.md", ("切分", "片段", "chunk", "搭建")),
     ("文档更新后为什么仍然检索到旧内容？", "rag_build_intro.md", ("文档", "更新", "索引", "入库")),
-    ("混合检索为什么要结合标题匹配和向量检索？", "rag_build_intro.md", ("检索", "混合", "向量", "embedding")),
+    ("混合检索为什么要结合 BM25 和向量检索？", "rag_build_intro.md", ("检索", "混合", "bm25", "向量", "embedding")),
     ("如何评估 RAG 的检索结果和回答质量？", "rag_build_intro.md", ("rag", "评估", "检索", "回答")),
     ("Agentic RAG 与传统 RAG 有什么区别？", "agentic_rag_build_intro.md", ("agent", "传统", "区别", "工具")),
     ("Tool Schema、Registry 和 Executor 分别负责什么？", "agentic_rag_build_intro.md", ("工具", "schema", "registry", "executor")),
     ("六轮工具调用与六轮会话有什么区别？", "agentic_rag_build_intro.md", ("六轮", "多轮", "循环", "工具", "会话")),
     ("什么情况下应该选择传统 RAG 而不是 Agent？", "agentic_rag_build_intro.md", ("agent", "传统", "选择", "区别")),
     ("如何从传统 RAG 升级到 Agentic RAG？", "agentic_rag_build_intro.md", ("agent", "搭建", "流程", "升级")),
+    ("什么是大模型幻觉，RAG 如何缓解幻觉？", "rag_intro.md", ("幻觉", "编造", "准确", "局限")),
+    ("什么是 ReAct，它和本项目执行循环有什么关系？", "agent_intro.md", ("react", "循环", "推理", "工具调用")),
+    ("什么是 Function Calling（Tool Calling）？", "agent_intro.md", ("function", "tool calling", "参数", "schema")),
+    ("BM25 是如何计算相关性的？", "retrieval_quality_guide.md", ("bm25", "混合", "关键词", "词频")),
+    ("SSE 流式输出是怎么工作的？", "project_operations_guide.md", ("流式", "sse", "中断", "推送")),
+    ("本项目如何使用 Redis 实现会话隔离、锁和限流？", "project_operations_guide.md", ("redis", "会话", "限流", "409", "429")),
 ]
 
 

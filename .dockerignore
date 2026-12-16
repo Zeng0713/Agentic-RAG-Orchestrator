@@ -1,0 +1,43 @@
+# Git & CI
+.git/
+.gitignore
+.github/
+
+# Secrets & local runtime config (never bake into image layers)
+.env
+.env.*
+
+# Virtual environments & Python caches
+venv/
+.venv/
+venv_test/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Tests, coverage & IDE files
+tests/
+pytest.ini
+requirements-dev.txt
+.pytest_cache/
+.coverage
+coverage.xml
+htmlcov/
+.idea/
+
+# Runtime generated data & logs (mounted via volumes instead)
+chroma_db/
+chroma_db_backup/
+data/uploads/
+logs/
+.runtime/
+
+# Windows desktop launcher & local docs
+desktop_launcher/
+launcher.pyw
+start.ps1
+*.vbs
+*.bat
+docs/
+README.md
+compose.redis.yml

@@ -175,7 +175,7 @@ def find_title_match(question, documents):
 def reciprocal_rank_fusion(
     ranked_lists,
     rrf_k=DEFAULT_RRF_K,
-    max_results=2,
+    max_results=3,
     bm25_scores=None,
 ):
     """
@@ -223,7 +223,7 @@ def retrieve_documents(
     documents,
     vector_store,
     k=4,
-    max_results=2,
+    max_results=3,
     bm25_index=None,
     rrf_k=DEFAULT_RRF_K,
 ):

@@ -337,3 +337,31 @@ def test_library_filter_matches_chinese_topic_and_restores_documents(monkeypatch
     assert not any(button.label == "RAG 基础入门" for button in page.button)
     page.text_input[0].set_value("").run()
     assert any(button.label == "RAG 基础入门" for button in page.button)
+
+
+def test_streamlit_uses_done_event_answer_to_keep_final_markdown_clean(monkeypatch):
+    class Response:
+        ok = True
+
+        def json(self):
+            return {"success": True, "data": []}
+
+        def iter_lines(self, **_kwargs):
+            yield 'data: {"type":"token","text":"I will search first."}'
+            yield 'data: {"type":"tool","tool":"knowledge_search","arguments":{"question":"混合检索"},"result_count":1,"sources":["rag_build_intro.md"]}'
+            yield 'data: {"type":"token","text":"# 混合检索\\n\\n正文内容"}'
+            yield 'data: {"type":"done","answer":"# 混合检索\\n\\n正文内容","sources":["rag_build_intro.md"],"chunks":[],"mode":"agent"}'
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(requests, "request", lambda *_args, **_kwargs: Response())
+    monkeypatch.setattr(requests, "post", lambda *_args, **_kwargs: Response())
+    page = AppTest.from_file(Path(__file__).parents[1] / "app.py", default_timeout=15).run()
+    page.chat_input[0].set_value("混合检索是什么？").run()
+
+    assert not page.exception
+    assistant_msg = page.session_state.messages[-1]
+    assert assistant_msg["content"] == "# 混合检索\n\n正文内容"
+    assert "I will search first." not in assistant_msg["content"]
+

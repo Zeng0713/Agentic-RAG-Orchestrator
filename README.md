@@ -1,10 +1,16 @@
 [![Tests](https://github.com/Zeng0713/Agentic-RAG-Orchestrator/actions/workflows/tests.yml/badge.svg)](https://github.com/Zeng0713/Agentic-RAG-Orchestrator/actions/workflows/tests.yml)
+![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-SSE-009688?logo=fastapi&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 # Agentic RAG Orchestrator
 
-*A Modular and Agentic RAG Engine with Hybrid Retrieval, Chroma, and DeepSeek Tool Calling.*
+*A Modular and Agentic RAG Engine with BM25 + Vector RRF Hybrid Retrieval, Chroma, Redis, Docker Compose, and DeepSeek Tool Calling.*
 
-基于 **LangChain、Chroma、BGE-M3 与 DeepSeek** 的本地知识库问答应用。通过桌面启动器打开知识工作台，上传文档、进行多轮问答，并查看回答依据和工具执行过程；同时提供 FastAPI 接口和传统 RAG / Agentic RAG 两个 CLI 入口。
+基于 **LangChain、Chroma、BGE-M3、BM25/RRF、Redis 与 DeepSeek** 的私有知识库问答应用。支持 **Docker Compose 一键全栈部署** 与 **Windows 桌面启动器** 两种运行方式，提供传统 RAG / Agentic RAG 双模式问答、SSE 流式推理可视化、引用溯源及 CLI 入口。
+
+![Agentic RAG Orchestrator 知识工作台](docs/images/workspace-answer.png)
 
 ## 快速开始：Windows 桌面启动
 
@@ -38,10 +44,10 @@
 | 工具编排 | DeepSeek Tool Calling，Tool Schema → Registry → 参数校验 / Executor → Agent Loop；单题最多六轮工具决策 |
 | 多轮对话 | Web 和 Agent CLI 保留最近六轮完整问答；Web 普通 RAG 结合历史改写追问、检索后生成 |
 | 文档管理 | Markdown / UTF-8 TXT 上传、解析、切分、入库、列表和原文预览；文档列表只读，无删除功能 |
-| 回答可追溯 | SSE 流式输出，实时展示工具、参数和片段数量；弹窗查看引用片段与工具记录 |
+| 回答可追溯 | SSE 流式输出，工具决策轮前瞻缓冲与最终答案校准；实时展示工具、参数和片段数量，弹窗查看引用与轨迹 |
 | 提问引导 | 首页预设问题；回答后基于问题、回答、检索片段和实际文档推荐最多三个相关追问，不额外调用模型 |
-| 状态与限流 | 按 Session UUID 隔离对话；Memory / Redis 可分别配置会话与滑动窗口限流 |
-| 本地运行 | Windows 桌面启动器、自动就绪检查、有界日志；保留手动 Web 和 CLI 启动 |
+| 状态与限流 | 按 Session UUID 隔离对话；Memory / Redis 可分别配置会话锁、续租与滑动窗口限流 |
+| 运行与部署 | 支持 Docker Compose（API + UI + Redis）一键容器化部署，及 Windows 桌面启动器 / 手动 Web / CLI 运行 |
 
 网页采用深色知识工作台，侧栏支持文档筛选、导入、模式切换和清空对话，原文在主区域阅读。对话区域独立滚动；引用和工具记录在可滚动弹窗中查看。生成期间锁定请求模式并禁用会触发重跑的操作，避免切换模式中断回答；完成或失败后恢复。
 
@@ -51,15 +57,22 @@ Markdown 按二级标题切分；TXT 按段落与最大块长拆分。CLI 启动
 
 ## 架构与目录
 
-```text
-桌面启动器 ── 启停 / 就绪检查 / 日志 ──┐
-浏览器 / 独立工作台 → Streamlit → FastAPI
-                                      ├─ RateLimiter → Memory / Redis
-                                      └─ KnowledgeService ← SessionStore → Memory / Redis
-                                           ├─ 经典 RAG / Agent Loop
-                                           ├─ Tool Schema → Registry → Executor
-                                           ├─ Hybrid Retriever → Chroma
-                                           └─ SiliconFlow BGE-M3 / DeepSeek APIs
+```mermaid
+flowchart LR
+    User["浏览器 / 桌面工作台"] --> UI["Streamlit 前端 (8501)"]
+    UI -->|"HTTP / SSE 流式"| API["FastAPI 后端 (8000)"]
+    API --> RL["RateLimiter (滑动窗口限流)"]
+    API --> KS["KnowledgeService (读写锁视图)"]
+    RL --> State["Memory / Redis"]
+    KS --> SS["SessionStore (会话锁与历史)"]
+    SS --> State
+    KS --> Mode["传统 RAG / Agent Loop (最多 6 轮)"]
+    Mode --> Tool["Tool Schema -> Registry -> Executor"]
+    Tool --> Ret["Hybrid Retriever (BM25 + 向量 + 标题 / RRF)"]
+    Mode --> Ret
+    Ret --> Chroma["Chroma 持久化向量库"]
+    Ret --> Emb["SiliconFlow BGE-M3 API"]
+    Mode --> LLM["DeepSeek Chat / Tool Calling API"]
 ```
 
 Agent 的两个工具：`knowledge_search` 检索知识片段；`list_knowledge_sources` 列出知识库来源。工具结果和模型上下文有长度预算，引用片段可能被截断，完整内容可通过原文预览查看。Web 响应使用文件名展示来源，不暴露服务器绝对路径。
@@ -77,8 +90,10 @@ Agentic-RAG-Orchestrator/
 ├── chroma_db/                        # 持久化向量（运行时生成）
 ├── logs/ / .runtime/                  # 日志、实例记录和应用窗口配置（忽略提交）
 ├── rag_qa.py / agent_qa.py            # CLI
-├── tests/ / docs/
-├── compose.redis.yml
+├── tests/ / docs/                                     # 153+ 自动化测试、设计文档与界面截图
+├── Dockerfile / docker-compose.yml / .dockerignore   # 全栈容器化（API + UI + Redis）
+├── compose.redis.yml                                  # 桌面启动器可选的独立 Redis 编排
+├── LICENSE                                            # MIT 开源协议
 └── .github/workflows/tests.yml
 ```
 
@@ -155,6 +170,38 @@ docker compose -f compose.redis.yml stop
 
 会话提交用 Lua 校验锁、去重、追加完整问答、裁剪六轮并设置 TTL；原子执行不意味着脚本错误回滚或 Redis 故障切换强一致。知识库锁只保护检索视图和更新发布，Embedding 准备与 LLM 生成不占知识库写锁，发布时检索可短暂等待。实现与故障验证详见 [Redis 设计文档](docs/redis_design.md)。
 
+## Docker 一键部署（API + UI + Redis）
+
+项目提供 [`Dockerfile`](Dockerfile)、[`docker-compose.yml`](docker-compose.yml) 与 [`.dockerignore`](.dockerignore)，可在任意安装 Docker 的 Windows / macOS / Linux 机器上一键拉起完整三容器栈（FastAPI + Streamlit + Redis），且与原有 Windows 桌面启动器互不干扰：
+
+1. 在仓库根目录准备好 `.env`（复制 `.env.example` 并填入 `DEEPSEEK_API_KEY` 与 `SILICONFLOW_API_KEY`；无需修改 `.env` 中的本机 `SESSION_BACKEND` 或 `REDIS_URL`，Compose 会在容器内自动覆盖为 Redis 模式）。
+2. 启动全栈服务：
+
+```powershell
+docker compose up -d --build
+```
+
+国内网络构建可使用 PyPI 镜像源加速：
+
+```powershell
+docker compose build --build-arg PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple
+docker compose up -d
+```
+
+3. 启动完成后访问：
+   * 知识工作台：`http://127.0.0.1:8501`
+   * API Swagger 文档：`http://127.0.0.1:8000/docs`
+   * 就绪检查：`http://127.0.0.1:8000/ready`
+4. 常用维护命令：
+
+```powershell
+docker compose ps             # 查看三容器健康状态
+docker compose logs -f api    # 查看后端脱敏运行日志
+docker compose down           # 停止并移除容器（保留 chroma_data / uploads_data / redis_data 数据卷）
+```
+
+> **架构与安全说明**：`api` 与 `ui` 共用同一非 root 轻量 Python 3.12 镜像，`.dockerignore` 已排除 `.env`、本地 `venv` 和运行时数据；`redis` 仅暴露在 Compose 内部网络，不映射宿主机端口；向量库、上传原文及 Redis AOF 均挂载独立命名数据卷，重启容器不丢数据。可通过环境变量 `RAG_API_PORT` / `RAG_UI_PORT` 自定义宿主机映射端口。
+
 ## 手动运行与 API
 
 开发或非 Windows 环境可使用原有命令。在项目根目录创建 Python 3.12 虚拟环境、安装依赖并配置 `.env`：
@@ -223,18 +270,18 @@ python -m pytest tests/test_redis_processes.py -q
 python -m pytest -o addopts= -m integration
 ```
 
-自动化行覆盖率：`src + api + app` 为 **83.87%（1388 / 1655）**；包含新增桌面启动器的完整统计为 **68.74%（1658 / 2412）**。原生窗口、浏览器启动和部分 Windows 进程分支尚未被单元覆盖率覆盖；另外已实际验证隔离端口启动 / 停止、已有服务复用、原生窗口就绪 / 退出和单实例机制。浏览器检查覆盖桌面与窄屏顶部布局、图标和侧栏重新展开。上述独立冒烟检查及 Uvicorn 子进程未合并进覆盖率。
+本地离线单元测试通过 **153 项**（另含 2 项真实 Redis 跨进程测试在 GitHub Actions CI 自动执行，共 **155 项**自动化用例通过；默认排除 4 项真实模型 API 集成测试）。核心应用代码（`src + api + app`）自动化行覆盖率为 **84.90%（1518 / 1788）**，其中 `src/retriever.py` 为 **97%**、`src/vector_store.py` 为 **98%**。原生窗口、浏览器启动和部分 Windows 进程分支尚未纳入单测覆盖；已通过实际运行与端到端浏览器验收验证隔离端口启停、Docker 三容器健康编排及流式排版效果。
 
 ## 知识库内容
 
 | 文件 | 内容 |
 |---|---|
-| `agent_intro.md` | Agent、RAG、Embedding、向量数据库和执行循环 |
-| `rag_intro.md` | RAG 定义、流程、价值与局限 |
-| `rag_build_intro.md` | 文档处理、切分、检索、评估和索引同步排查 |
-| `agentic_rag_build_intro.md` | 与经典 RAG 的区别、工具编排、升级步骤与评估 |
-| `retrieval_quality_guide.md` | 检索排查、Chunk、Top K、查询改写、评估与引用核对 |
-| `project_operations_guide.md` | 本地运行、上传更新、持久化、状态码及故障处理 |
+| `agent_intro.md` | Agent、RAG、Embedding、向量数据库、Function Calling、ReAct 与执行循环 |
+| `rag_intro.md` | RAG 定义、基本流程、优势、局限与大模型幻觉缓解 |
+| `rag_build_intro.md` | 文档处理、切分影响、BM25 + 向量混合检索、评估和索引同步排查 |
+| `agentic_rag_build_intro.md` | 与经典 RAG 的区别、Schema/Registry/Executor 分工、多轮追问与升级步骤 |
+| `retrieval_quality_guide.md` | 检索排查、BM25 算法原理、RRF 融合、Top K、查询改写与引用核对 |
+| `project_operations_guide.md` | Docker/桌面运行、SSE 流式、Redis 锁与限流、上传更新与故障处理 |
 
 文档包含 Reranker 等扩展概念的介绍，不代表代码已接入重排序模型；BM25 全文检索与 RRF 排名融合已在 `src/retriever.py` 中实现。
 

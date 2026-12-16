@@ -220,7 +220,7 @@ def chat_stream(payload: ChatRequest, request: Request, service=Depends(get_know
                     if isinstance(event.get("result"), list) else [],
                 }),
             )
-            enqueue({"type": "done", "sources": result["sources"],
+            enqueue({"type": "done", "answer": result["answer"], "sources": result["sources"],
                      "chunks": result["retrieved_chunks"], "mode": result["mode"],
                      "history_status": result.get("history_status", "saved"),
                      "warning": result.get("warning"), "request_id": result.get("request_id")})

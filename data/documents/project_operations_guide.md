@@ -10,7 +10,7 @@ Web 使用两个 Python 进程：FastAPI 默认监听本机 8000 端口，Stream
 
 ## 启动项目必须安装 Docker 吗
 
-默认 Memory 模式不需要 Docker 或 Redis。启用 Redis 时先连接配置的服务，外部 Redis 可用也不需要 Docker；默认本机 Redis 未就绪且安装了 Docker 时，启动器可尝试通过 Docker Desktop 和项目 Compose 文件启动。连接失败会询问是否仅本次使用 Memory，不静默降级、不修改 `.env`，原 Redis 历史不会迁移。已经运行的后端保持其原有状态配置。
+默认 Memory 模式不需要 Docker 或 Redis。启用 Redis 时先连接配置的服务，外部 Redis 可用也不需要 Docker；默认本机 Redis 未就绪且安装了 Docker 时，启动器可尝试通过 Docker Desktop 和 `compose.redis.yml` 启动。连接失败会询问是否仅本次使用 Memory，不静默降级、不修改 `.env`，原 Redis 历史不会迁移。此外，项目也提供 `Dockerfile` 与 `docker-compose.yml`，支持一键容器化部署 `api + ui + redis` 全栈服务并挂载独立持久化数据卷。
 
 ## 关闭工作台和关闭启动器有什么区别
 
@@ -75,3 +75,17 @@ Web 使用两个 Python 进程：FastAPI 默认监听本机 8000 端口，Stream
 ## 当前项目可以直接多机器部署吗
 
 会话与限流可以通过 Redis 跨进程共享，但上传原文、JSON 清单、本地 Chroma 和运行时文档视图仍属于本地知识库单点。不能仅因为接入 Redis 就让多台机器分别写入各自的数据目录。完整扩展还需要统一文档存储、可共享的向量服务、更新发布机制和访问控制；这些不是当前实现已经完成的能力。
+
+## SSE 流式输出是怎么工作的，为什么不用普通 HTTP 轮询
+
+SSE（Server-Sent Events）是基于标准 HTTP 长连接的服务器单向事件推送机制。大模型完整生成一条回答通常需要数秒，如果用普通 HTTP 一次性等待，用户只能盯着空白界面干等。
+
+本项目通过 FastAPI `StreamingResponse`（`text/event-stream`）在 `POST /chat/stream` 持续推送 `tool`、`token`、`done`、`error` 四类 JSON 事件，并附带 `X-Accel-Buffering: no` 防止反向代理缓存阻塞，同时每 10 秒发送心跳保活。相比 WebSocket，SSE 更轻量、天然复用 HTTP 鉴权与基础设施，非常适合单向逐字流式问答场景。
+
+## 本项目如何使用 Redis 实现会话隔离、锁和限流
+
+在启用 `SESSION_BACKEND=redis` 和 `RATE_LIMIT_BACKEND=redis` 后，本项目把状态统一托管到 Redis 以支持跨进程共享：
+
+- **会话隔离与过期**：按 Session UUID 隔离每个用户的最近六轮对话，默认闲置 24 小时自动过期（TTL）。
+- **分布式会话锁与续租**：同会话请求先加 60 秒租约锁并每 15 秒校验续租，避免并发提问乱序覆盖；重复并发请求直接返回 `409`。保存历史时通过 Lua 脚本校验锁并按 `request_id` 幂等提交。
+- **滑动窗口限流**：在单条 Lua 脚本中原子检查每分钟 `IP + Session` 与 `IP` 总额度，防换 Session 绕过，超限时返回 `429` 与 `Retry-After`。

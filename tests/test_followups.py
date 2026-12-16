@@ -1,7 +1,7 @@
 from pathlib import Path
 
 from src.document_loader import load_documents
-from src.followups import suggest_followups
+from src.followups import TOPICS, suggest_followups
 from src.tools import knowledge_search
 
 
@@ -63,3 +63,29 @@ def test_expanded_library_exposes_direct_answers_without_claiming_missing_featur
         assert result[0]["source"] == filename
         assert expected in result[0]["content"]
         assert len(result[0]["content"].encode("utf-8")) <= 1800
+
+
+def test_all_workbench_questions_have_direct_evidence_within_budget():
+    documents = load_documents(Path(__file__).parents[1] / "data/documents")
+    assert all(len(doc.page_content.encode("utf-8")) <= 1800 for doc in documents)
+
+    class EmptyVectorStore:
+        def similarity_search_with_score(self, _question, k):
+            return []
+
+    home_questions = [
+        ("RAG 是什么？它的基本流程有哪些？", "rag_intro.md"),
+        ("混合检索是什么？关键词检索和向量检索如何互补？", "rag_build_intro.md"),
+        ("从文档上传到向量入库，RAG 搭建要经过哪些步骤？", "rag_build_intro.md"),
+        ("Agentic RAG 与传统 RAG 有什么区别？", "agentic_rag_build_intro.md"),
+    ]
+    all_checks = home_questions + [(text, source) for text, source, _kw in TOPICS]
+
+    for question, expected_source in all_checks:
+        results = knowledge_search(question, documents, EmptyVectorStore())
+        assert results, f"未召回任何结果：{question}"
+        assert any(item["source"] == expected_source for item in results), (
+            f"问题未命中预期文档 {expected_source}：{question} -> {[item['source'] for item in results]}"
+        )
+        assert all(len(item["content"].encode("utf-8")) <= 1800 for item in results)
+

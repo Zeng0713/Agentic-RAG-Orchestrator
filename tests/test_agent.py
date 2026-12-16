@@ -171,6 +171,77 @@ def test_run_agent_streams_final_answer_after_tool_call(monkeypatch):
     assert streamed == ["RAG 是", "检索增强生成。"]
 
 
+def test_run_agent_discards_tool_turn_preamble_during_streaming(monkeypatch):
+    class PreambleStreamingLLM:
+        def __init__(self):
+            self.responses = [
+                [
+                    AIMessageChunk(content="I'll search the knowledge base for hybrid retrieval."),
+                    AIMessageChunk(content="", tool_call_chunks=[{
+                        "name": "knowledge_search",
+                        "args": '{"question":"混合检索是什么？"}',
+                        "id": "call_preamble_1",
+                        "index": 0,
+                    }]),
+                ],
+                [
+                    AIMessageChunk(content="# 混合检索\n\n"),
+                    AIMessageChunk(content="结合 BM25 与向量检索。"),
+                ],
+            ]
+
+        def stream(self, _messages, **_kwargs):
+            return iter(self.responses.pop(0))
+
+    monkeypatch.setattr(
+        agent,
+        "execute_tool",
+        lambda *_args, **_kwargs: [{"content": "混合检索定义", "source": "rag_build_intro.md"}],
+    )
+    streamed = []
+    result = agent.run_agent(
+        "混合检索是什么？",
+        PreambleStreamingLLM(),
+        [],
+        None,
+        on_token=streamed.append,
+    )
+
+    assert result == "# 混合检索\n\n结合 BM25 与向量检索。"
+    assert streamed == ["# 混合检索\n\n", "结合 BM25 与向量检索。"]
+    assert all("I'll search" not in chunk for chunk in streamed)
+
+
+def test_run_agent_discards_tool_turn_preamble_without_stream(monkeypatch):
+    llm = FakeLLM([
+        FakeResponse(
+            content="Let me look that up first.",
+            tool_calls=[{
+                "id": "call_sync_1",
+                "name": "knowledge_search",
+                "args": {"question": "什么是 RAG？"},
+            }],
+        ),
+        FakeResponse(content="# RAG\n\n检索增强生成。"),
+    ])
+    monkeypatch.setattr(
+        agent,
+        "execute_tool",
+        lambda *_args, **_kwargs: [{"content": "RAG 定义", "source": "rag_intro.md"}],
+    )
+    streamed = []
+    result = agent.run_agent(
+        "什么是 RAG？",
+        llm,
+        [],
+        None,
+        on_token=streamed.append,
+    )
+
+    assert result == "# RAG\n\n检索增强生成。"
+    assert streamed == ["# RAG\n\n检索增强生成。"]
+
+
 def test_run_agent_handles_multiple_tool_rounds(monkeypatch):
     responses = [
         FakeResponse(tool_calls=[{

@@ -369,7 +369,7 @@ class KnowledgeRetriever:
     def __init__(self, service):
         self.service = service
 
-    def retrieve(self, question, k=4, max_results=2):
+    def retrieve(self, question, k=4, max_results=3):
         service = self.service
         store = service.vector_store
         embeddings = getattr(store, "embeddings", None)

@@ -5,6 +5,7 @@ from src.conversation_context import INPUT_BUDGET, clip, size, trim_history
 
 MAX_TOOL_ROUNDS = 6
 MAX_CONVERSATION_TURNS = 6
+TOOL_PREAMBLE_BUFFER_CHARS = 180
 
 
 def _message_text(content):
@@ -40,19 +41,47 @@ def _invoke(llm, messages, tools=None, on_token=None):
         return llm.invoke(messages, **kwargs)
     if not hasattr(llm, "stream"):
         response = llm.invoke(messages, **kwargs)
-        text = _message_text(response.content)
-        if text:
-            on_token(text)
+        if not getattr(response, "tool_calls", None):
+            text = _message_text(response.content)
+            if text:
+                on_token(text)
         return response
 
     response = None
+    # 工具决策轮先短暂缓冲开头文本，若模型紧接着发起 tool_calls 则直接丢弃过渡废话
+    buffering = tools is not None
+    buffered_tokens = []
+    buffered_chars = 0
+    saw_tool_call = False
+
     for chunk in llm.stream(messages, **kwargs):
         response = chunk if response is None else response + chunk
+        if getattr(chunk, "tool_call_chunks", None) or getattr(chunk, "tool_calls", None):
+            saw_tool_call = True
+            buffered_tokens.clear()
+            buffering = False
+            continue
+
         text = _message_text(chunk.content)
-        if text:
+        if not text or saw_tool_call:
+            continue
+
+        if buffering:
+            buffered_tokens.append(text)
+            buffered_chars += len(text)
+            if buffered_chars >= TOOL_PREAMBLE_BUFFER_CHARS:
+                buffering = False
+                for buffered in buffered_tokens:
+                    on_token(buffered)
+                buffered_tokens.clear()
+        else:
             on_token(text)
+
     if response is None:
         return llm.invoke(messages, **kwargs)
+    if buffered_tokens and not getattr(response, "tool_calls", None):
+        for buffered in buffered_tokens:
+            on_token(buffered)
     return response
 
 
@@ -180,7 +209,9 @@ def run_agent(
                 "如果用户使用‘它’、‘这个’等指代或提出追问，"
                 "请结合对话历史理解其含义；调用知识搜索时，"
                 "将问题整理为独立、完整的检索问题。"
-                "工具返回结果后，请根据工具结果"
+                "需要调用工具时，请直接发起工具调用，"
+                "不要先输出英文或任何过渡性说明文字。"
+                "工具返回结果后，请使用清晰、规范的中文根据工具结果"
                 "生成最终回答，不要编造资料中没有的信息。"
             ),
         },
