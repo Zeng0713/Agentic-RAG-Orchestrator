@@ -10,7 +10,20 @@
 
 基于 **LangChain、Chroma、BGE-M3、BM25/RRF、Redis 与 DeepSeek** 的私有知识库问答应用。支持 **Docker Compose 一键全栈部署** 与 **Windows 桌面启动器** 两种运行方式，提供传统 RAG / Agentic RAG 双模式问答、SSE 流式推理可视化、引用溯源及 CLI 入口。
 
+## 实操演示
+
+> 完整演示：深色工作台首页（95 个可检索片段）→ **Agent 模式提问** → **BM25 + 向量混合检索与工具调用轨迹** → **SSE 流式 Markdown 回答** → **引用片段溯源弹窗** → **文档原文预览**。
+
+![Agentic RAG Orchestrator 实操演示](docs/images/demo.gif)
+
+- 高清原片（1280×800 MP4，29 秒）：[`docs/demo/agentic-rag-demo.mp4`](docs/demo/agentic-rag-demo.mp4)
+
+<details>
+<summary>查看静态高清问答截图</summary>
+
 ![Agentic RAG Orchestrator 知识工作台](docs/images/workspace-answer.png)
+
+</details>
 
 ## 快速开始：Windows 桌面启动
 
@@ -90,7 +103,7 @@ Agentic-RAG-Orchestrator/
 ├── chroma_db/                        # 持久化向量（运行时生成）
 ├── logs/ / .runtime/                  # 日志、实例记录和应用窗口配置（忽略提交）
 ├── rag_qa.py / agent_qa.py            # CLI
-├── tests/ / docs/                                     # 153+ 自动化测试、设计文档与界面截图
+├── tests/ / docs/                                     # 153+ 自动化测试、设计文档、实操演示视频与截图
 ├── Dockerfile / docker-compose.yml / .dockerignore   # 全栈容器化（API + UI + Redis）
 ├── compose.redis.yml                                  # 桌面启动器可选的独立 Redis 编排
 ├── LICENSE                                            # MIT 开源协议
