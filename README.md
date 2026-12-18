@@ -16,7 +16,7 @@
 
 ![Agentic RAG Orchestrator 实操演示](docs/images/demo.gif)
 
-- 高清原片（1280×800 MP4，29 秒）：[`docs/demo/agentic-rag-demo.mp4`](docs/demo/agentic-rag-demo.mp4)
+- 高清原片（1280×800 MP4，30 秒）：[`docs/demo/agentic-rag-demo.mp4`](docs/demo/agentic-rag-demo.mp4)
 
 <details>
 <summary>查看静态高清问答截图</summary>
@@ -88,7 +88,7 @@ flowchart LR
     Mode --> LLM["DeepSeek Chat / Tool Calling API"]
 ```
 
-Agent 的两个工具：`knowledge_search` 检索知识片段；`list_knowledge_sources` 列出知识库来源。工具结果和模型上下文有长度预算，引用片段可能被截断，完整内容可通过原文预览查看。Web 响应使用文件名展示来源，不暴露服务器绝对路径。
+Agent 的两个工具：`knowledge_search` 检索知识片段；`list_knowledge_sources` 列出知识库来源。工具结果和模型上下文有长度预算，引用片段可能被截断，完整内容可通过原文预览查看。Web 响应通过共享映射统一展示文档名称（内置文档使用中文主题名，上传文档保留文件名），不暴露服务器绝对路径。
 
 ```text
 Agentic-RAG-Orchestrator/
@@ -103,7 +103,7 @@ Agentic-RAG-Orchestrator/
 ├── chroma_db/                        # 持久化向量（运行时生成）
 ├── logs/ / .runtime/                  # 日志、实例记录和应用窗口配置（忽略提交）
 ├── rag_qa.py / agent_qa.py            # CLI
-├── tests/ / docs/                                     # 153+ 自动化测试、设计文档、实操演示视频与截图
+├── tests/ / docs/                                     # 162+ 自动化测试、设计文档、实操演示视频与截图
 ├── Dockerfile / docker-compose.yml / .dockerignore   # 全栈容器化（API + UI + Redis）
 ├── compose.redis.yml                                  # 桌面启动器可选的独立 Redis 编排
 ├── LICENSE                                            # MIT 开源协议
@@ -283,18 +283,18 @@ python -m pytest tests/test_redis_processes.py -q
 python -m pytest -o addopts= -m integration
 ```
 
-本地离线单元测试通过 **153 项**（另含 2 项真实 Redis 跨进程测试在 GitHub Actions CI 自动执行，共 **155 项**自动化用例通过；默认排除 4 项真实模型 API 集成测试）。核心应用代码（`src + api + app`）自动化行覆盖率为 **84.90%（1518 / 1788）**，其中 `src/retriever.py` 为 **97%**、`src/vector_store.py` 为 **98%**。原生窗口、浏览器启动和部分 Windows 进程分支尚未纳入单测覆盖；已通过实际运行与端到端浏览器验收验证隔离端口启停、Docker 三容器健康编排及流式排版效果。
+本地离线单元测试通过 **162 项**（另含 2 项真实 Redis 跨进程测试在 GitHub Actions CI 自动执行，共 **164 项**自动化用例通过；默认排除 4 项真实模型 API 集成测试）。核心应用代码（`src + api + app`）自动化行覆盖率为 **85.97%（1605 / 1867）**，其中 `src/document_titles.py` 与 `src/tools.py` 为 **100%**、`src/retriever.py` 为 **98%**、`src/vector_store.py` 为 **98%**。原生窗口、浏览器启动和部分 Windows 进程分支尚未纳入单测覆盖；已通过实际运行与端到端浏览器验收验证隔离端口启停、Docker 三容器健康编排及流式排版效果。
 
 ## 知识库内容
 
-| 文件 | 内容 |
-|---|---|
-| `agent_intro.md` | Agent、RAG、Embedding、向量数据库、Function Calling、ReAct 与执行循环 |
-| `rag_intro.md` | RAG 定义、基本流程、优势、局限与大模型幻觉缓解 |
-| `rag_build_intro.md` | 文档处理、切分影响、BM25 + 向量混合检索、评估和索引同步排查 |
-| `agentic_rag_build_intro.md` | 与经典 RAG 的区别、Schema/Registry/Executor 分工、多轮追问与升级步骤 |
-| `retrieval_quality_guide.md` | 检索排查、BM25 算法原理、RRF 融合、Top K、查询改写与引用核对 |
-| `project_operations_guide.md` | Docker/桌面运行、SSE 流式、Redis 锁与限流、上传更新与故障处理 |
+| 文档名称 | 源文件 | 内容 |
+|---|---|---|
+| Agent 与核心概念 | `agent_intro.md` | Agent、RAG、Embedding、向量数据库、Function Calling、ReAct 与执行循环 |
+| RAG 基础入门 | `rag_intro.md` | RAG 定义、基本流程、优势、局限与大模型幻觉缓解 |
+| RAG 搭建指南 | `rag_build_intro.md` | 文档处理、切分影响、BM25 + 向量混合检索、评估和索引同步排查 |
+| Agentic RAG 编排 | `agentic_rag_build_intro.md` | 与经典 RAG 的区别、Schema/Registry/Executor 分工、多轮追问与升级步骤 |
+| 检索质量与评估 | `retrieval_quality_guide.md` | 检索排查、BM25 算法原理、RRF 融合、Top K、查询改写与引用核对 |
+| 项目使用与排障 | `project_operations_guide.md` | Docker/桌面运行、SSE 流式、Redis 锁与限流、上传更新与故障处理 |
 
 文档包含 Reranker 等扩展概念的介绍，不代表代码已接入重排序模型；BM25 全文检索与 RRF 排名融合已在 `src/retriever.py` 中实现。
 

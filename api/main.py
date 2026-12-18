@@ -20,6 +20,7 @@ from src.config import (
     MAX_UPLOAD_SIZE_MB,
     UPLOADS_PER_MINUTE,
 )
+from src.document_titles import get_document_display_name
 from src.exceptions import EmbeddingServiceError, LLMServiceError
 from src.services.knowledge_service import KnowledgeService
 from src.rate_limiter import MemoryRateLimiter as RateLimiter
@@ -185,6 +186,22 @@ def chat(payload: ChatRequest, request: Request, service=Depends(get_knowledge_s
     return success(result)
 
 
+def _extract_event_sources(result):
+    if not isinstance(result, list):
+        return []
+    sources = []
+    for item in result:
+        if isinstance(item, dict) and item.get("source"):
+            source = get_document_display_name(item.get("source"))
+        elif isinstance(item, str) and item.strip():
+            source = get_document_display_name(item)
+        else:
+            continue
+        if source not in sources:
+            sources.append(source)
+    return sources
+
+
 @app.post("/chat/stream", dependencies=[Depends(chat_admission)])
 def chat_stream(payload: ChatRequest, request: Request, service=Depends(get_knowledge_service)):
     events = Queue(maxsize=64)
@@ -215,9 +232,7 @@ def chat_stream(payload: ChatRequest, request: Request, service=Depends(get_know
                     "arguments": event.get("arguments", {}),
                     "result_count": len(event.get("result", []))
                     if isinstance(event.get("result"), list) else 0,
-                    "sources": [item.get("source") for item in event.get("result", [])
-                                if isinstance(item, dict) and item.get("source")]
-                    if isinstance(event.get("result"), list) else [],
+                    "sources": _extract_event_sources(event.get("result")),
                 }),
             )
             enqueue({"type": "done", "answer": result["answer"], "sources": result["sources"],

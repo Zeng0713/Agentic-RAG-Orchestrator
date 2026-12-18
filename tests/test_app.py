@@ -81,10 +81,10 @@ def test_streamlit_chat_displays_answer_sources_and_tool_trace(monkeypatch):
             elif self.path.endswith("/chat"):
                 data = {
                     "answer": "检索增强生成。",
-                    "sources": ["rag_intro.md"],
+                    "sources": ["RAG 基础入门"],
                     "tool_events": [{
                         "tool": "knowledge_search",
-                        "result": [{"source": "rag_intro.md", "content": "RAG 内容"}],
+                        "result": [{"source": "RAG 基础入门", "content": "RAG 内容"}],
                     }],
                 }
             else:
@@ -123,7 +123,9 @@ def test_streamlit_chat_displays_answer_sources_and_tool_trace(monkeypatch):
     next(button for button in app_test.button if button.label == "检索与工具调用").click().run()
     assert not app_test.exception
     assert any("知识库检索" in element.value for element in app_test.markdown)
-    assert any("rag_intro.md" in element.value for element in app_test.caption)
+    assert any("RAG 基础入门" in element.value for element in app_test.caption)
+    assert not any("rag_intro.md" in element.value for element in app_test.caption)
+    assert not any("rag_intro.md" in element.value for element in app_test.markdown)
     # Repeated answers with the same source counts still need distinct action keys.
     app_test.chat_input[0].set_value("再解释一下 RAG").run()
     assert not app_test.exception
@@ -364,4 +366,46 @@ def test_streamlit_uses_done_event_answer_to_keep_final_markdown_clean(monkeypat
     assistant_msg = page.session_state.messages[-1]
     assert assistant_msg["content"] == "# 混合检索\n\n正文内容"
     assert "I will search first." not in assistant_msg["content"]
+
+
+def test_builtin_document_preview_uses_chinese_display_name(monkeypatch):
+    class FakeResponse:
+        ok = True
+
+        def __init__(self, path):
+            self.path = path
+
+        def json(self):
+            if self.path.endswith("/documents/builtin-1"):
+                return {
+                    "success": True,
+                    "data": {
+                        "document_id": "builtin-1",
+                        "filename": "agentic_rag_build_intro.md",
+                        "display_name": "Agentic RAG 编排",
+                        "file_type": "md",
+                        "content": "# Agentic RAG 搭建流程\n正文预览",
+                    },
+                }
+            return {
+                "success": True,
+                "data": [{
+                    "document_id": "builtin-1",
+                    "filename": "agentic_rag_build_intro.md",
+                    "display_name": "Agentic RAG 编排",
+                    "file_type": "md",
+                    "chunk_count": 21,
+                    "origin": "内置",
+                }],
+            }
+
+    monkeypatch.setattr(requests, "request", lambda method, url, **kwargs: FakeResponse(url))
+    app_path = Path(__file__).parents[1] / "app.py"
+    app_test = AppTest.from_file(app_path, default_timeout=15).run()
+    preview_button = next(button for button in app_test.button if button.label == "Agentic RAG 编排")
+    preview_button.click().run()
+
+    assert not app_test.exception
+    assert any(header.value == "文档预览：Agentic RAG 编排" for header in app_test.subheader)
+    assert not any("agentic_rag_build_intro.md" in header.value for header in app_test.subheader)
 

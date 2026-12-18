@@ -319,9 +319,34 @@ def test_execute_list_knowledge_sources():
     )
 
     assert result == [
-        "agent_intro.md",
-        "rag_intro.md",
+        "Agent 与核心概念",
+        "RAG 基础入门",
     ]
+
+
+def test_run_agent_prompt_enforces_chinese_source_names_and_search_returns_display_names():
+    class EmptyVectorStore:
+        def similarity_search_with_score(self, _question, k):
+            return []
+
+    docs = [
+        Document(
+            page_content="## 什么是混合检索\n\n混合检索结合 BM25 与向量检索。",
+            metadata={"source": r"data\documents\rag_build_intro.md"},
+        )
+    ]
+    search_result = agent.execute_tool(
+        {"name": "knowledge_search", "args": {"question": "混合检索是什么"}},
+        documents=docs,
+        vector_store=EmptyVectorStore(),
+    )
+    assert search_result[0]["source"] == "RAG 搭建指南"
+
+    llm = FakeLLM([FakeResponse(content="回答完成")])
+    agent.run_agent("测试", llm, [], None)
+    system_prompt = llm.messages[0][0]["content"]
+    assert "中文名称" in system_prompt
+    assert ".md" in system_prompt
 
 
 def test_execute_tool_rejects_missing_required_argument():

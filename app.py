@@ -7,6 +7,7 @@ from pathlib import Path
 
 import requests
 import streamlit as st
+from src.document_titles import get_document_display_name
 from src.followups import suggest_followups
 
 
@@ -95,14 +96,33 @@ def stream_chat(session_id, question, mode, metadata, on_tool_event=None):
             response.close()
 
 
+def format_document_label(document):
+    if document.get("display_name"):
+        return document["display_name"]
+    origin = "upload" if document.get("origin") == "上传" else None
+    return get_document_display_name(document.get("filename"), origin=origin)
+
+
+def resolve_ui_source(source):
+    uploaded_names = {
+        doc.get("filename")
+        for doc in st.session_state.get("documents", [])
+        if doc.get("origin") == "上传" and doc.get("filename")
+    }
+    if source in uploaded_names:
+        return source
+    return get_document_display_name(source)
+
+
 @st.dialog("引用来源与检索片段", width="large")
 def show_sources(sources, retrieved_chunks):
-    st.caption(f"{len(sources)} 个来源 · {len(retrieved_chunks)} 个检索片段")
+    display_sources = list(dict.fromkeys(resolve_ui_source(source) for source in sources))
+    st.caption(f"{len(display_sources)} 个来源 · {len(retrieved_chunks)} 个检索片段")
     with st.container(height=420, border=False, key="source-window"):
-        if sources:
-            st.markdown(" · ".join(f"`{source}`" for source in sources))
+        if display_sources:
+            st.markdown(" · ".join(f"`{source}`" for source in display_sources))
         for index, chunk in enumerate(retrieved_chunks, start=1):
-            st.markdown(f"**资料 {index}：`{chunk['source']}`**")
+            st.markdown(f"**资料 {index}：`{resolve_ui_source(chunk.get('source'))}`**")
             st.code(chunk["content"], language="markdown", wrap_lines=True)
 
 
@@ -115,8 +135,13 @@ def show_tool_events(tool_events):
             label = {"knowledge_search": "知识库检索", "list_knowledge_sources": "查看知识库来源"}.get(tool_name, tool_name)
             result = event.get("result", [])
             count = event.get("result_count", len(result) if isinstance(result, list) else 0)
-            sources = event.get("sources") or [item.get("source") for item in result
-                       if isinstance(item, dict) and item.get("source")]
+            raw_sources = event.get("sources") or [
+                item.get("source") for item in result
+                if isinstance(item, dict) and item.get("source")
+            ]
+            if not raw_sources and isinstance(result, list):
+                raw_sources = [item for item in result if isinstance(item, str) and item.strip()]
+            sources = list(dict.fromkeys(resolve_ui_source(source) for source in raw_sources))
             st.markdown(f"**{index}. {label}**")
             st.code(json.dumps(event.get("arguments", {}), ensure_ascii=False, indent=2), language="json")
             st.markdown(f"- 返回数量：**{count}**")
@@ -208,7 +233,11 @@ with st.sidebar:
                 st.error(error)
             else:
                 state = "更新" if result.get("updated") else "新增"
-                st.toast(f"{state}完成：{result['filename']}（{result['chunk_count']} 个片段）")
+                uploaded_label = (
+                    result.get("display_name")
+                    or get_document_display_name(result["filename"], origin="upload")
+                )
+                st.toast(f"{state}完成：{uploaded_label}（{result['chunk_count']} 个片段）")
                 st.session_state.document_previews.pop(result["document_id"], None)
                 refresh_documents()
                 st.session_state["reset_uploader"] = True
@@ -224,23 +253,17 @@ with st.sidebar:
     if not st.session_state.documents:
         st.caption("知识库暂时没有文档。")
     st.caption(f"{len(st.session_state.documents)} 份文档 · 点击查看原文")
-    document_titles = {
-        "agent_intro.md": "Agent 与核心概念",
-        "rag_intro.md": "RAG 基础入门",
-        "rag_build_intro.md": "RAG 搭建指南",
-        "agentic_rag_build_intro.md": "Agentic RAG 编排",
-        "retrieval_quality_guide.md": "检索质量与评估",
-        "project_operations_guide.md": "项目使用与排障",
-    }
-    visible_documents = [d for d in st.session_state.documents
-                         if document_filter.casefold() in (d["filename"] + " " + document_titles.get(d["filename"], "")).casefold()]
+    visible_documents = [
+        d for d in st.session_state.documents
+        if document_filter.casefold() in (d["filename"] + " " + format_document_label(d)).casefold()
+    ]
     if document_filter and not visible_documents:
         st.caption("没有匹配的文档，试试其他关键词")
     for document in visible_documents:
         document_id = document["document_id"]
         with st.container(key=f"document-card-{document_id}" + ("-active" if st.session_state.selected_document_id == document_id else "")):
             if st.button(
-                document_titles.get(document["filename"], document["filename"]),
+                format_document_label(document),
                 icon=":material/description:",
                 type="tertiary",
                 wrap=True,
@@ -300,8 +323,9 @@ with conversation_pane:
                 else:
                     st.session_state.document_previews[selected_document_id] = preview
             if preview is not None:
+                preview_title = format_document_label({**selected_document, **preview})
                 with st.container(border=True, key="document-preview"):
-                    st.subheader(f"文档预览：{preview['filename']}")
+                    st.subheader(f"文档预览：{preview_title}")
                     st.caption("点击左侧已选中的文档名可收起预览。")
                     language = "markdown" if preview["file_type"] == "md" else "text"
                     reading, original = st.tabs(["阅读视图", "原文"])
@@ -437,7 +461,8 @@ if busy and "pending_request" in st.session_state:
                 status.markdown(f"- 参数：`{json.dumps(event.get('arguments', {}), ensure_ascii=False)}`")
                 status.markdown(f"- {count_label}：**{event.get('result_count', 0)}**")
                 if event.get("sources"):
-                    status.caption("来源：" + " · ".join(f"`{source}`" for source in event["sources"]))
+                    display_sources = list(dict.fromkeys(resolve_ui_source(source) for source in event["sources"]))
+                    status.caption("来源：" + " · ".join(f"`{source}`" for source in display_sources))
 
             try:
                 answer = st.write_stream(

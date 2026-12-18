@@ -44,7 +44,7 @@ def test_knowledge_search(monkeypatch):
 
     assert (
         results[0]["source"]
-        == "rag_intro.md"
+        == "RAG 基础入门"
     )
 
 def test_list_knowledge_sources():
@@ -74,8 +74,8 @@ def test_list_knowledge_sources():
     )
 
     assert sources == [
-        "agent_intro.md",
-        "rag_intro.md",
+        "Agent 与核心概念",
+        "RAG 基础入门",
     ]
 
 
@@ -86,3 +86,19 @@ def test_tools_hide_server_paths_from_sources():
     )
 
     assert tools.list_knowledge_sources([document]) == ["private.md"]
+
+
+def test_tools_preserve_uploaded_filename_even_when_colliding_with_builtin():
+    builtin = Document(
+        page_content="内置内容",
+        metadata={"source": "data/documents/rag_intro.md", "origin": "builtin"},
+    )
+    uploaded = Document(
+        page_content="上传内容",
+        metadata={"source": "rag_intro.md", "origin": "upload", "document_id": "u1"},
+    )
+
+    assert tools.list_knowledge_sources([builtin, uploaded]) == [
+        "RAG 基础入门",
+        "rag_intro.md",
+    ]

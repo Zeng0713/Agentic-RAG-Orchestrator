@@ -7,6 +7,7 @@ from src.config import (
 )
 from src.exceptions import LLMServiceError
 from src.conversation_context import INPUT_BUDGET, clip, size, trim_history
+from src.document_titles import get_document_display_name
 import json
 from src.state_runtime import StateError
 from src.logger import setup_logger
@@ -44,9 +45,9 @@ def generate_answer(
         retrieved_docs,
         start=1,
     ):
-        source = doc.metadata.get(
-            "source",
-            "未知来源",
+        source = get_document_display_name(
+            doc.metadata.get("source"),
+            origin=doc.metadata.get("origin"),
         )
 
         context_part = f"""
@@ -73,7 +74,7 @@ def generate_answer(
 6. 请使用清晰、易懂的中文回答。
 7. 只有当某条参考资料直接支持回答中的事实或结论时，才使用 [资料 1]、[资料 2] 这样的编号进行引用。
    不要引用与问题无关、没有提供有效答案、或仅被用来说明“资料不足”的参考资料。
-8. 不要自行输出文件路径或“参考来源”部分，文件来源将由程序统一处理。
+8. 不要自行输出文件路径、英文 `.md` 文件名或“参考来源”部分，文件来源将由程序统一处理；若正文中确需提及文档名称，请仅使用参考资料“来源”字段中的名称。
 
 参考资料：
 {context}
@@ -148,9 +149,9 @@ def get_citations(
         citation = f"[资料 {index}]"
 
         if citation in answer:
-            source = doc.metadata.get(
-                "source",
-                "未知来源",
+            source = get_document_display_name(
+                doc.metadata.get("source"),
+                origin=doc.metadata.get("origin"),
             )
 
             citations.append(

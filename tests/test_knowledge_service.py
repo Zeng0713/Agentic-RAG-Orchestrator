@@ -147,9 +147,9 @@ def test_rag_mode_streams_answer_and_returns_only_cited_sources(tmp_path, monkey
     )
 
     assert result["mode"] == "rag"
-    assert result["sources"] == ["rag_intro.md"]
+    assert result["sources"] == ["RAG 基础入门"]
     assert result["retrieved_chunks"] == [{
-        "source": "rag_intro.md",
+        "source": "RAG 基础入门",
         "content": "## RAG\nRAG 内容",
     }]
     assert result["tool_events"] == []
@@ -217,4 +217,57 @@ def test_upload_refreshes_bm25_index_for_hybrid_retrieval(tmp_path):
     updated_hits = service._retriever.retrieve("NEW-7788", max_results=1)
     assert "NEW-7788" in updated_hits[0].page_content
     assert service._bm25_index.search("OLD-9901", k=4) == []
+
+
+def test_builtin_documents_expose_chinese_display_names_across_list_preview_and_agent_chat(tmp_path):
+    docs_dir = tmp_path / "documents"
+    docs_dir.mkdir()
+    (docs_dir / "rag_build_intro.md").write_text("## 混合检索\nBM25 与向量融合。", encoding="utf-8")
+
+    class ToolCallingLLM:
+        def __init__(self):
+            self.calls = 0
+
+        def invoke(self, _messages, **_kwargs):
+            self.calls += 1
+            if self.calls == 1:
+                return type("Response", (), {
+                    "content": "",
+                    "tool_calls": [{
+                        "id": "call_1",
+                        "name": "knowledge_search",
+                        "args": {"question": "混合检索"},
+                    }],
+                })()
+            return type("Response", (), {
+                "content": "依据《RAG 搭建指南》，混合检索结合 BM25 与向量检索。",
+                "tool_calls": [],
+            })()
+
+    class EmptyVectorStore:
+        def similarity_search_with_score(self, _question, k):
+            return []
+
+    service = KnowledgeService(
+        vector_store=EmptyVectorStore(),
+        llm=ToolCallingLLM(),
+        documents_dir=docs_dir,
+        uploads_dir=tmp_path / "uploads",
+    )
+    listed = service.list_documents()
+    assert listed[0]["display_name"] == "RAG 搭建指南"
+    preview = service.get_document(listed[0]["document_id"])
+    assert preview["display_name"] == "RAG 搭建指南"
+
+    tool_events = []
+    chat_result = service.chat(
+        str(uuid.uuid4()),
+        "什么是混合检索？",
+        mode="agent",
+        on_tool_event=tool_events.append,
+    )
+    assert chat_result["sources"] == ["RAG 搭建指南"]
+    assert chat_result["retrieved_chunks"][0]["source"] == "RAG 搭建指南"
+    assert tool_events[0]["result"][0]["source"] == "RAG 搭建指南"
+    assert "rag_build_intro.md" not in str(chat_result["sources"])
 

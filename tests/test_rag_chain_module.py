@@ -89,7 +89,8 @@ def test_generate_answer():
 
     assert "什么是 RAG？" in fake_llm.last_prompt
 
-    assert "rag_intro.md" in fake_llm.last_prompt
+    assert "RAG 基础入门" in fake_llm.last_prompt
+    assert "rag_intro.md" not in fake_llm.last_prompt
 
     assert "RAG 是检索增强生成" in fake_llm.last_prompt
 
@@ -122,8 +123,10 @@ def test_generate_answer_multiple_documents():
     assert "[资料 1]" in fake_llm.last_prompt
     assert "[资料 2]" in fake_llm.last_prompt
 
-    assert "agent_intro.md" in fake_llm.last_prompt
-    assert "rag_intro.md" in fake_llm.last_prompt
+    assert "Agent 与核心概念" in fake_llm.last_prompt
+    assert "RAG 基础入门" in fake_llm.last_prompt
+    assert "agent_intro.md" not in fake_llm.last_prompt
+    assert "rag_intro.md" not in fake_llm.last_prompt
 
 
 # 4. 测试空文档
@@ -210,7 +213,7 @@ def test_get_citations():
     )
 
     assert citations == [
-        "- [资料 2] rag_intro.md"
+        "- [资料 2] RAG 基础入门"
     ]
 
 # 8. 测试引用缺少来源
@@ -265,6 +268,29 @@ def test_get_citations_multiple_references():
     )
 
     assert citations == [
-        "- [资料 1] agent_intro.md",
-        "- [资料 2] rag_intro.md",
+        "- [资料 1] Agent 与核心概念",
+        "- [资料 2] RAG 基础入门",
+    ]
+
+
+def test_generate_answer_and_citations_preserve_uploaded_filename():
+    documents = [
+        Document(
+            page_content="检索质量内容",
+            metadata={"source": "data/documents/retrieval_quality_guide.md", "origin": "builtin"},
+        ),
+        Document(
+            page_content="用户上传内容",
+            metadata={"source": "notes.md", "origin": "upload"},
+        ),
+    ]
+    fake_llm = FakeLLM(content="结论 [资料 1][资料 2]")
+
+    rag_chain_module.generate_answer("问题", documents, fake_llm)
+    assert "检索质量与评估" in fake_llm.last_prompt
+    assert "retrieval_quality_guide.md" not in fake_llm.last_prompt
+    assert "notes.md" in fake_llm.last_prompt
+    assert rag_chain_module.get_citations("结论 [资料 1][资料 2]", documents) == [
+        "- [资料 1] 检索质量与评估",
+        "- [资料 2] notes.md",
     ]

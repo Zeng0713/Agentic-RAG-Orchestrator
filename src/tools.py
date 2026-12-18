@@ -1,10 +1,9 @@
-from pathlib import Path
-
+from src.document_titles import get_document_display_name
 from src.retriever import retrieve_documents
 
 
-def _display_source(source):
-    return Path(str(source).replace("\\", "/")).name or "未知来源"
+def _display_source(source, origin=None):
+    return get_document_display_name(source, origin=origin)
 
 def knowledge_search(
     question,
@@ -27,14 +26,12 @@ def knowledge_search(
             {
                 "index": index,
                 "content": doc.page_content,
-                "source": doc.metadata.get(
-                    "source",
-                    "未知来源",
+                "source": _display_source(
+                    doc.metadata.get("source"),
+                    origin=doc.metadata.get("origin"),
                 ),
             }
         )
-
-        results[-1]["source"] = _display_source(results[-1]["source"])
 
     return results
 
@@ -42,12 +39,10 @@ def list_knowledge_sources(documents):
     sources = []
 
     for doc in documents:
-        source = doc.metadata.get(
-            "source",
-            "未知来源",
+        display_source = _display_source(
+            doc.metadata.get("source"),
+            origin=doc.metadata.get("origin"),
         )
-
-        display_source = _display_source(source)
         if display_source not in sources:
             sources.append(display_source)
 

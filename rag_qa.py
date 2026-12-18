@@ -1,6 +1,7 @@
 from dotenv import load_dotenv
 from src.config import validate_config
 from src.document_loader import load_documents
+from src.document_titles import get_document_display_name
 from src.embeddings import create_embeddings
 from src.vector_store import (
     create_vector_store,
@@ -124,9 +125,9 @@ while True:
 
         print(
             "来源：",
-            doc.metadata.get(
-                "source",
-                "未知来源",
+            get_document_display_name(
+                doc.metadata.get("source"),
+                origin=doc.metadata.get("origin"),
             ),
         )
 

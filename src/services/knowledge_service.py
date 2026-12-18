@@ -16,6 +16,7 @@ from src.session_store import MemorySessionStore, normalize_session_id
 from src.state_runtime import LeaseLost, StateError
 from src.config import MAX_QUESTION_LENGTH, UPLOADS_DIR, validate_config
 from src.document_loader import load_documents, parse_document_text
+from src.document_titles import get_document_display_name
 from src.embeddings import create_embeddings
 from src.rag_chain import create_llm
 from src.rag_chain import generate_answer, get_citations
@@ -118,6 +119,7 @@ class KnowledgeService:
                 items.append({
                     "document_id": f"static-{self._document_id(path.name)}",
                     "filename": path.name,
+                    "display_name": get_document_display_name(path.name, origin="builtin"),
                     "file_type": "md",
                     "chunk_count": sum(
                         1 for doc in self.documents
@@ -130,6 +132,7 @@ class KnowledgeService:
                 items.append({
                     "document_id": doc_id,
                     "filename": entry["filename"],
+                    "display_name": get_document_display_name(entry["filename"], origin="upload"),
                     "file_type": entry["file_type"],
                     "chunk_count": len(entry.get("chunk_ids", [])),
                     "origin": "上传",
@@ -152,6 +155,7 @@ class KnowledgeService:
                 return {
                     "document_id": document_id,
                     "filename": entry["filename"],
+                    "display_name": get_document_display_name(entry["filename"], origin="upload"),
                     "file_type": entry["file_type"],
                     "content": content,
                 }
@@ -166,6 +170,7 @@ class KnowledgeService:
                     return {
                         "document_id": document_id,
                         "filename": path.name,
+                        "display_name": get_document_display_name(path.name, origin="builtin"),
                         "file_type": "md",
                         "content": content,
                     }
@@ -248,6 +253,7 @@ class KnowledgeService:
             return {
                 "document_id": doc_id,
                 "filename": safe_name,
+                "display_name": get_document_display_name(safe_name, origin="upload"),
                 "file_type": extension,
                 "chunk_count": len(docs),
                 "updated": old_entry is not None,
@@ -281,12 +287,39 @@ class KnowledgeService:
                 on_token(text)
 
         events = []
+        uploaded_filenames = set()
+
+        def normalize_source(raw_source):
+            if raw_source is None:
+                return get_document_display_name(None)
+            raw_text = str(raw_source).strip()
+            leaf = Path(raw_text.replace("\\", "/")).name if raw_text else ""
+            origin = "upload" if leaf and leaf in uploaded_filenames else None
+            return get_document_display_name(raw_source, origin=origin)
+
+        def normalize_tool_event(event):
+            result = event.get("result")
+            if not isinstance(result, list):
+                return event
+            normalized_result = []
+            for item in result:
+                if isinstance(item, dict) and "source" in item:
+                    normalized_result.append({
+                        **item,
+                        "source": normalize_source(item.get("source")),
+                    })
+                elif isinstance(item, str) and event.get("tool") == "list_knowledge_sources":
+                    normalized_result.append(normalize_source(item))
+                else:
+                    normalized_result.append(item)
+            return {**event, "result": normalized_result}
 
         def record_tool_event(event):
             check()
-            events.append(event)
+            normalized = normalize_tool_event(event)
+            events.append(normalized)
             if on_tool_event:
-                on_tool_event(event)
+                on_tool_event(normalized)
 
         try:
             history = trim_history(self.session_store.read(lease))
@@ -296,6 +329,11 @@ class KnowledgeService:
             llm = BudgetedLLM(self.llm, check, deadline)
             with self._knowledge_lock.read():
                 documents = list(self.documents)
+            uploaded_filenames.update(
+                Path(str(doc.metadata.get("source", "")).replace("\\", "/")).name
+                for doc in documents
+                if doc.metadata.get("origin") == "upload" and doc.metadata.get("source")
+            )
             if mode == "agent":
                 answer = run_agent(
                     question=question.strip(), llm=llm, documents=documents,
@@ -309,7 +347,7 @@ class KnowledgeService:
                     for item in event.get("result", []):
                         if not isinstance(item, dict) or not item.get("content"):
                             continue
-                        source = Path(str(item.get("source", "未知来源")).replace("\\", "/")).name
+                        source = normalize_source(item.get("source"))
                         key = (source, item["content"])
                         if key not in seen:
                             seen.add(key)
@@ -324,15 +362,20 @@ class KnowledgeService:
                     on_token=token if on_token else None, history=history,
                 )
                 retrieved_chunks = [
-                    {"source": Path(str(doc.metadata.get("source", "未知来源")).replace("\\", "/")).name,
-                     "content": doc.page_content}
+                    {
+                        "source": get_document_display_name(
+                            doc.metadata.get("source"),
+                            origin=doc.metadata.get("origin"),
+                        ),
+                        "content": doc.page_content,
+                    }
                     for doc in retrieved_docs
                 ]
                 sources = []
                 for citation in get_citations(answer, retrieved_docs):
                     match = re.match(r"- \[资料 \d+\] (.+)$", citation)
                     if match:
-                        source = Path(match.group(1).replace("\\", "/")).name
+                        source = match.group(1).strip()
                         if source not in sources:
                             sources.append(source)
             check()

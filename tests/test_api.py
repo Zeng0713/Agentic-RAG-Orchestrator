@@ -177,3 +177,34 @@ def test_chat_rate_limit_is_enforced_per_session(client, monkeypatch):
     limited = api_client.post("/chat", json=payload)
     assert limited.status_code == 429
     assert limited.json()["success"] is False
+
+
+def test_streaming_chat_normalizes_and_deduplicates_builtin_tool_event_sources(client):
+    api_client, service = client
+    service.chat_result = {
+        "answer": "基于 Agentic RAG 编排 的回答。",
+        "tool_events": [{
+            "tool": "knowledge_search",
+            "result": [
+                {"source": "agentic_rag_build_intro.md", "content": "片段1"},
+                {"source": "rag_intro.md", "content": "片段2"},
+                {"source": "agentic_rag_build_intro.md", "content": "片段3"},
+            ],
+        }],
+        "sources": ["Agentic RAG 编排", "RAG 基础入门"],
+        "retrieved_chunks": [
+            {"source": "Agentic RAG 编排", "content": "片段1"},
+            {"source": "RAG 基础入门", "content": "片段2"},
+        ],
+    }
+
+    response = api_client.post("/chat/stream", json={
+        "session_id": str(uuid.uuid4()),
+        "question": "Agentic RAG 怎么编排？",
+        "mode": "agent",
+    })
+
+    assert response.status_code == 200
+    assert '"sources": ["Agentic RAG 编排", "RAG 基础入门"]' in response.text
+    assert "agentic_rag_build_intro.md" not in response.text
+    assert "rag_intro.md" not in response.text
